@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: money-kingz
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    disk:
+      name: chart-history
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: MONEY_KINGZ_DATA_DIR
+        value: /var/data
+      - key: MONEY_KINGZ_TEST_PASSWORD
+        generateValue: true
+      - key: MONEY_KINGZ_PROXY_KEY
+        generateValue: true

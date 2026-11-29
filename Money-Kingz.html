@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Money Kingz | Signal Desk</title><style>
+:root{color-scheme:dark;--blue:#3185ff;--muted:#9eacc1;--line:#202b40;--panel:#0c121e;--green:#54efbf;--red:#ff8498}*{box-sizing:border-box}body{margin:0;background:#06090f;color:#edf4ff;font:16px system-ui,sans-serif}header{border-bottom:1px solid var(--line);background:#080d16} .nav,main{max-width:1280px;margin:auto;padding:0 30px}.nav{min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:900;letter-spacing:.12em}.brand span{color:var(--blue)}button,select,input{font:inherit;color:inherit;border:1px solid var(--line);background:#121b2a;padding:9px 14px;border-radius:7px;cursor:pointer}button:hover,select:hover{border-color:var(--blue)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}.primary{background:#1660d6;border-color:#3685ff;color:white}.hero{display:grid;place-content:center;text-align:center;min-height:245px;border-bottom:1px solid #183764;background:linear-gradient(90deg,#03071044,#030710b0 50%,#03071044),#080f20}.hero h1{font-size:clamp(42px,8vw,92px);line-height:1;margin:0;font-weight:950;font-style:italic;letter-spacing:-.07em;text-shadow:0 0 35px #1c68e8}.hero h1 span{color:#61a7ff}.hero p{color:#bacfec;font-size:14px;font-weight:750;letter-spacing:.24em;margin:16px 0 0}main{padding-top:24px;padding-bottom:40px}.toolbar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h2,h3,p{margin:0}h2{font-size:25px}h3{font-size:17px}.muted,small{color:var(--muted)}small,.label{font-size:13px;letter-spacing:.08em;font-weight:750;text-transform:uppercase}.layout{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(265px,1fr);gap:16px;margin-top:16px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.status{color:#a6ccff;border:1px solid #244875;background:#10203a;border-radius:99px;padding:5px 10px}.reading{font-size:29px;font-weight:850;margin:7px 0 2px}.chart{display:block;width:100%;height:auto;min-height:210px;margin-top:10px}.steps{display:flex;gap:7px;flex-wrap:wrap}.steps button[aria-pressed=true]{border-color:var(--blue);color:#a7cfff;background:#14294b}.steps button{font-size:14px}.card{display:flex;flex-direction:column;gap:13px}.call{padding:15px;border-radius:8px;background:#101d29;border:1px solid #254458}.call strong{display:block;font-size:29px;margin-top:3px;color:var(--green)}.call strong.down{color:var(--red)}.note{color:#c5d3e7;line-height:1.5;overflow-wrap:anywhere}.detail{padding-top:12px;border-top:1px solid var(--line)}.history{margin-top:16px}.scroll{overflow:auto}table{border-collapse:collapse;text-align:left;width:100%;min-width:560px;margin-top:12px}td,th{padding:11px 9px;border-bottom:1px solid var(--line);font-size:14px}th{color:var(--muted)}dialog{width:min(540px,calc(100% - 28px));background:#0c121e;border:1px solid var(--line);border-radius:13px;color:inherit;padding:23px}dialog::backdrop{background:#000b}textarea{width:100%;background:#070d17;color:inherit;border:1px solid var(--line);padding:10px;border-radius:6px;min-height:150px;margin:12px 0}.error{color:var(--red)}[hidden]{display:none!important}@media(max-width:740px){.layout{grid-template-columns:1fr}.nav,main{padding-left:15px;padding-right:15px}.hero{min-height:180px}.panel{padding:14px}}
+.workspace-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}.workspace-nav button[aria-current=true]{border-color:var(--blue);background:#14294b}.metrics{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}.metrics span{border:1px solid var(--line);border-radius:7px;padding:8px 10px}.hero{position:relative;overflow:hidden}.hero canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.hero h1,.hero p{position:relative}</style></head><body><header><div class="nav"><div class="brand"><span>♛</span> MONEY KINGZ</div><button id="settings">TradingView setup</button></div></header>
+<section class="hero" aria-label="Money Kingz"><canvas id="moneyArt" aria-hidden="true"></canvas><h1>MONEY <span>KINGZ ♛</span></h1><p>TRADING SIGNAL WORKSPACE</p></section>
+<main><nav class="workspace-nav" aria-label="Workspace"><button data-view="overview" aria-current="true">Overview</button><button data-view="risk" aria-current="false">Risk monitor</button><button data-view="performance" aria-current="false">Performance</button><button data-view="paper" aria-current="false">Paper trading</button></nav><div class="toolbar"><h2>Signal Desk</h2><div class="steps"><select id="market" aria-label="Market"><option>BTC · 15m</option><option>BTC · 5m</option><option>NEAR · 15m</option><option>HYPE · 15m</option><option>Oil · 15m</option><option>Gas · 15m</option><option>Gold · 15m</option></select><button id="advanced" aria-pressed="false">Advanced view</button></div></div>
+<div class="layout" id="workspace"><section class="panel"><div class="row"><h3 id="marketTitle"></h3><small class="status" id="mode">Demo replay</small></div><p class="reading" id="price"></p><p class="muted" id="strike"></p><canvas class="chart" id="chart" width="780" height="265" role="img" aria-label="Illustrative candlestick chart and contract strike"></canvas><div class="steps" id="steps"><button data-step="0">Initial call</button><button data-step="1">Reversal watch</button><button data-step="2">Settlement</button><button id="play">Play replay</button></div></section>
+<aside class="panel card"><div class="row"><h3>Bot signal</h3><small id="phase" class="muted"></small></div><div class="call"><small id="callLabel">Direction</small><strong id="call"></strong></div><p id="explanation" class="note"></p><div id="evidence" class="detail" hidden><small>Signal evidence</small><p id="detail" class="note"></p></div><div class="detail"><small>TradingView connection</small><p class="muted" id="connection">Awaiting live receiver</p></div></aside></div>
+<section class="panel history" id="riskPanel" hidden><h3>Reversal monitor</h3><p class="note detail" id="riskMessage"></p><button id="riskReplay">Show reversal replay</button></section><section class="panel history" id="ledger"><div class="row"><h3>Signal history</h3><select id="filter" aria-label="Signal history filter"><option value="all">All signals</option><option value="settled">Settled replay</option><option value="import">Imported tests</option></select></div><div class="metrics" id="metrics" hidden></div><div class="scroll"><table><thead><tr><th>Market</th><th>Direction</th><th>Strike</th><th>Outcome</th><th>Source</th></tr></thead><tbody id="history"></tbody></table></div></section><section class="panel history" id="paperPanel" hidden>
+ <div class="row"><h3>BTC 15-minute paper trading</h3><small class="status">Simulated market</small></div>
+ <p class="note detail">Practice with fictional quotes and a simulated $1 payout for each winning contract. Fees and slippage are excluded.</p>
+ <div id="paperStats" class="metrics"></div>
+ <form id="paperTicket" class="steps detail">
+  <label>Side <select id="paperSide"><option value="yes">Yes · Above</option><option value="no">No · Below</option></select></label>
+  <label>Contracts <input id="paperQty" type="number" min="1" max="10000" step="1" value="1" required></label>
+  <button class="primary" name="action" value="buy">Buy</button><button name="action" value="sell">Sell</button>
+ </form>
+ <p class="note" id="paperQuote"></p>
+ <div class="steps detail"><button id="paperAdvance">Advance round</button></div>
+ <p class="note" id="paperMessage" role="status"></p>
+ <div class="scroll"><table><thead><tr><th>Round</th><th>Action</th><th>Side</th><th>Contracts</th><th>Cash change</th></tr></thead><tbody id="paperHistory"></tbody></table></div>
+</section></main>
+<dialog id="setup"><form method="dialog"><div class="row"><h3>TradingView setup</h3><button aria-label="Close setup">Close</button></div></form><p class="note detail">Use the 15-minute chart with the Money Kingz Pine Script. You can paste its JSON or the original AlgoChief alert text here to test the display.</p><textarea id="payload" aria-label="TradingView alert JSON" spellcheck="false">{"schema":"money-kingz/v1","symbol":"COINBASE:BTCUSD","timeframe":"15","direction":"bullish","price":67210,"event":"entry"}</textarea><div class="row"><button class="primary" id="importAlert">Import test alert</button><button id="resume">Return to demo</button></div><p class="error" role="alert" id="error"></p></dialog>
+<script>
+const byId = id => document.getElementById(id);
+const markets = [67200,67200,3.05,35.2,72.4,3.11,2688];
+const stages = [
+ {phase:'Initial call',price:1.0016,reason:'Price is holding above the contract strike.',detail:'Illustrative higher lows and two closes above strike.'},
+ {phase:'Reversal watch',price:.9998,reason:'Price crossed back below the strike. The original Above call is under pressure.',detail:'Illustrative lower high followed by a break below strike.'},
+ {phase:'Settled',price:.9989,reason:'The demo round settled Below. The original Above call missed.',detail:'The final illustrative price was below the strike.'}
+];
+let step=0, timer, currentAlert, advanced=false, view='overview';
+let alerts=[];
+try { alerts=JSON.parse(localStorage.getItem('mk.alerts'))||[]; } catch {}
+const fmt=value => value==null?'—': new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value);
+const sample=[-.18,-.32,-.24,-.12,-.18,-.05,-.09,.07,.03,.15,.12,.23,.19,.26,.17,.14,.19,.09,.12,.02,-.05,-.02,-.12,-.08,-.18,-.22];
+function draw(){
+ const canvas=byId('chart'), ctx=canvas.getContext('2d');
+ ctx.clearRect(0,0,780,265);
+ for(let y=29;y<=245;y+=36){
+  ctx.strokeStyle=y===137?'#417abd':'#1c273a';ctx.setLineDash(y===137?[6,5]:[]);
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(770,y);ctx.stroke();
+ }
+ ctx.setLineDash([]);
+ const values=sample.slice(0,[14,21,26][step]);
+ values[values.length-1]=[.16,-.02,-.11][step];
+ values.forEach((v,i)=>{
+  const previous=values[i-1]??-.25,x=17+i*27,y=137-v*245,open=137-previous*245;
+  ctx.fillStyle=ctx.strokeStyle=v>=previous?'#48dcb4':'#f77591';
+  ctx.beginPath();ctx.moveTo(x,Math.min(y,open)-7);ctx.lineTo(x,Math.max(y,open)+7);ctx.stroke();
+  ctx.fillRect(x-5,Math.min(y,open),10,Math.max(2,Math.abs(y-open)));
+ });
+ ctx.fillStyle='#9dbfee';ctx.font='14px system-ui';ctx.fillText('STRIKE',705,128);
+}
+function render(){
+ const market=byId('market'), contract=markets[market.selectedIndex], demo=stages[step];
+ const price=currentAlert?.price??contract*demo.price, strike=currentAlert?currentAlert.strike:contract;
+ byId('marketTitle').textContent=currentAlert?.symbol??market.value;
+ byId('mode').textContent=currentAlert?(currentAlert.live?'TradingView feed':'Imported test'):'Demo replay';
+ byId('price').textContent=fmt(price);
+ byId('strike').textContent='Strike '+fmt(strike);
+ byId('phase').textContent=currentAlert?(currentAlert.event||'Alert'):demo.phase;
+ byId('call').textContent=currentAlert?.direction??'Above';
+ byId('call').classList.toggle('down',['Below','Bearish'].includes(currentAlert?.direction));
+ byId('explanation').textContent=currentAlert?(currentAlert.reason||'No reason supplied with the alert.') :demo.reason;
+ byId('detail').textContent=currentAlert?[currentAlert.timeframe?currentAlert.timeframe+'m chart':'',new Date(currentAlert.time).toLocaleString()].filter(Boolean).join(' · '):demo.detail;
+ byId('evidence').hidden=!advanced;
+ byId('steps').hidden=byId('chart').hidden=Boolean(currentAlert);
+ byId('market').disabled=Boolean(currentAlert);
+ document.querySelectorAll('[data-step]').forEach(button=>button.setAttribute('aria-pressed',Number(button.dataset.step)===step));
+ if(!currentAlert) draw();
+ byId("workspace").hidden=view!=="overview";
+ byId("riskPanel").hidden=view!=="risk";
+ byId("ledger").hidden=view==="risk"||view==="paper"; byId("paperPanel").hidden=view!=="paper";
+ byId("metrics").hidden=view!=="performance";
+ byId("metrics").textContent=step===2?"Demo results · 1 settlement · 0 correct · 1 missed":"Demo results · 0 settlements";
+ byId("riskMessage").textContent=currentAlert?"Waiting for a reversal event from this imported signal.":step===0?"Watching the original Above call.":demo.reason;
+ byId("riskReplay").hidden=Boolean(currentAlert);
+ renderHistory();
+}
+function renderHistory(){
+ const history=byId('history'), filter=byId('filter').value;
+ history.replaceChildren();
+ const rows=[];
+ if(filter==='all') liveAlerts.forEach(a=>rows.push([a.symbol,a.direction,fmt(a.strike),a.event||'Alert','TradingView feed']));
+ if(filter!=='settled') alerts.forEach(a=>rows.push([a.symbol,a.direction,fmt(a.strike),'—',a.live?'TradingView feed':'Imported test']));
+ if(filter!=='import'&&step===2)rows.push([byId('market').value,'Above',fmt(markets[byId('market').selectedIndex]),'Below · missed','Demo replay']);
+ if(!rows.length)rows.push(['No matching signals','','','','']);
+ rows.forEach(row=>{
+  const tr=history.insertRow();
+  row.forEach(value=>tr.insertCell().textContent=value);
+ });
+}
+function stop(){clearInterval(timer);timer=undefined;byId('play').textContent='Play replay'}
+document.querySelectorAll('[data-step]').forEach(button=>button.onclick=()=>{stop();step=Number(button.dataset.step);render()});
+byId('play').onclick=()=>{
+ if(timer){stop();return}
+ step=0;render();byId('play').textContent='Pause replay';
+ timer=setInterval(()=>{step++;render();if(step===2)stop()},1500);
+};
+byId('market').onchange=()=>{stop();step=0;render()};
+byId('filter').onchange=renderHistory;
+byId('advanced').onclick=()=>{advanced=!advanced;byId('advanced').setAttribute('aria-pressed',advanced);byId('advanced').textContent=advanced?'Simple view':'Advanced view';render()};
+byId('settings').onclick=()=>byId('setup').showModal();
+byId('resume').onclick=()=>{currentAlert=null;byId('error').textContent='';byId('setup').close();render()};
+function readAlert(raw){
+ let data;
+ const legacy=raw.match(/^AlgoChief (Bullish|Bearish) Alert Triggered on ([^|]+) \| Price: (\d+(?:\.\d+)?)$/i);
+ if(legacy){data={symbol:legacy[2].trim(),direction:legacy[1],price:Number(legacy[3]),event:'Original alert'};}
+ else data=JSON.parse(raw);
+ const {symbol,direction,price,strike,reason,timeframe,barClose,event}=data??{};
+ const side=typeof direction==='string'?direction.trim().toLowerCase():'';
+ const sides={above:'Above',below:'Below',bullish:'Bullish',bearish:'Bearish',long:'Long exit',short:'Short exit'};
+ if(typeof symbol!=='string'||!symbol.trim()||symbol.length>100||!Object.hasOwn(sides,side)||!Number.isFinite(price)||price<=0||(strike!=null&&(!Number.isFinite(strike)||strike<=0)))
+  throw new Error('Expected an AlgoChief alert or JSON with a symbol, direction and positive price.');
+ return {symbol:symbol.trim(),direction:sides[side],price,strike:strike??null,reason:typeof reason==='string'?reason.slice(0,500):'',event:typeof event==='string'?event.slice(0,40):'',timeframe:typeof timeframe==='string'?timeframe.slice(0,15):'',time:Number.isFinite(barClose)&&Math.abs(barClose)<=8.64e15?barClose:Date.now()};
+}
+let liveAlerts=[];
+function putAlert(alert){
+ currentAlert=alert; view='overview';stop();byId('filter').value='all';byId('error').textContent='';
+ document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-current',button.dataset.view===view));
+ render();
+}
+byId('importAlert').onclick=()=>{
+ try {
+  const alert=readAlert(byId('payload').value.trim());
+  const updated=[alert,...alerts].slice(0,100);
+  localStorage.setItem('mk.alerts',JSON.stringify(updated));
+  alerts=updated;byId('setup').close();putAlert(alert);
+ }catch(error){byId('error').textContent=error instanceof SyntaxError?'Enter TradingView JSON or the original AlgoChief alert text.':error.message;}
+};
+let lastLiveId;
+async function syncFeed(){
+ try{
+  const response=await fetch('/api/alerts',{cache:'no-store'});
+  if(!response.ok)throw new Error('Feed unavailable');
+  const records=await response.json();
+  liveAlerts=records.map(record=>({...readAlert(JSON.stringify(record.alert)),live:true}));
+  byId('connection').textContent=records.length?'15-minute receiver · alerts received':'15-minute receiver · waiting for first alert';
+  if(records[0]&&records[0].id!==lastLiveId){
+   lastLiveId=records[0].id;
+   if(!currentAlert||currentAlert.live) currentAlert=liveAlerts[0];
+   render();
+  }
+ }catch{byId('connection').textContent='Live receiver unavailable';}
+}
+if(location.protocol!=='file:'){syncFeed();setInterval(syncFeed,5000);}
+document.querySelectorAll("[data-view]").forEach(button=>button.onclick=()=>{
+ stop();view=button.dataset.view;
+ document.querySelectorAll("[data-view]").forEach(item=>item.setAttribute("aria-current",item===button));
+ render();
+});
+byId("riskReplay").onclick=()=>{step=1;render()};
+function paintBanner(){
+ const canvas=byId("moneyArt"), w=canvas.width=canvas.clientWidth,h=canvas.height=canvas.clientHeight, ctx=canvas.getContext("2d");
+ if(!w||!h)return;
+ const glow=ctx.createLinearGradient(0,0,w,0);
+ glow.addColorStop(0,"#135eff55");glow.addColorStop(.34,"#0000");glow.addColorStop(.66,"#0000");glow.addColorStop(1,"#135eff55");
+ ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
+ for(let side=0;side<2;side++){
+  for(let i=0;i<13;i++){
+   const x=side?w-(((i*43)%109)/109)*w*.29:(((i*43)%109)/109)*w*.29;
+   const y=((i*53)%173)/173*h;
+   ctx.save();ctx.translate(x,y);ctx.rotate((i%7-3)*.17);
+   ctx.globalAlpha=.22+(i%4)*.1;
+   ctx.fillStyle="#193a62";ctx.strokeStyle="#70b2ff";ctx.lineWidth=1;
+   ctx.fillRect(-36,-16,72,32);ctx.strokeRect(-36,-16,72,32);ctx.strokeRect(-32,-12,64,24);
+   ctx.beginPath();ctx.ellipse(0,0,13,10,0,0,Math.PI*2);ctx.stroke();
+   ctx.fillStyle="#a9ceff";ctx.font="bold 15px Georgia";ctx.textAlign="center";ctx.fillText("$",0,5);
+   ctx.restore();
+  }
+  ctx.save();ctx.translate(side?w:0,0);ctx.scale(side?-1:1,1);
+  ctx.shadowColor="#1b64ff";ctx.shadowBlur=15;ctx.strokeStyle="#539cff";ctx.lineWidth=1.4;
+  ctx.beginPath();[[0,13],[.07,55],[.048,85],[.13,112],[.105,130],[.22,174],[.18,195],[.28,h]].forEach(([x,y],i)=>i?ctx.lineTo(x*w,y):ctx.moveTo(x*w,y));ctx.stroke();ctx.restore();
+ }
+}
+const paperStages=[
+ {yes:[53,56],no:[44,47],label:'Open · initial quote'},
+ {yes:[65,68],no:[32,35],label:'Mid-round'},
+ {yes:[41,44],no:[56,59],label:'Final minute'}
+];
+const freshPaper=()=>({cash:100000,round:1,phase:0,yes:0,no:0,activity:[]});
+let paper=freshPaper();
+try{paper=JSON.parse(localStorage.getItem('mk.paper.v1'))??paper;}catch{}
+function putPaper(next,message){
+ try{localStorage.setItem('mk.paper.v1',JSON.stringify(next));}
+ catch{byId('paperMessage').textContent='The browser could not save this action.';return}
+ paper=next;
+ byId('paperMessage').textContent=message;
+ renderPaper();
+}
+function renderPaper(){
+ const stage=paperStages[paper.phase], side=byId('paperSide').value;
+ const stats=byId('paperStats');stats.replaceChildren();
+ ['Cash '+fmt(paper.cash/100),'Yes held '+paper.yes,'No held '+paper.no,'Round '+paper.round].forEach(label=>{
+  const span=document.createElement('span');span.textContent=label;stats.append(span);
+ });
+ byId('paperTicket').hidden=!stage;
+ byId('paperAdvance').textContent=!stage?'Start next round':paper.phase===2?'Settle round':'Advance round';
+ byId('paperQuote').textContent=stage?stage.label+' · Buy '+stage[side][1]+'¢ · Sell '+stage[side][0]+'¢':'Settled '+(paper.round%2===1?'Below':'Above');
+ const table=byId('paperHistory');table.replaceChildren();
+ paper.activity.forEach(record=>{const row=table.insertRow();record.forEach(value=>row.insertCell().textContent=value);});
+}
+byId('paperSide').onchange=renderPaper;
+byId('paperTicket').onsubmit=event=>{
+ event.preventDefault();
+ const action=event.submitter?.value, side=byId('paperSide').value, qty=Number(byId('paperQty').value), stage=paperStages[paper.phase];
+ if(!stage||!['buy','sell'].includes(action)||!['yes','no'].includes(side)||!Number.isInteger(qty)||qty<1||qty>10000)return;
+ const buy=action==='buy', cost=qty*stage[side][buy?1:0], change=buy?-cost:cost;
+ if((buy&&paper.cash<cost)||(!buy&&paper[side]<qty)){
+  byId('paperMessage').textContent=buy?'Insufficient practice cash.':'You can only sell contracts you hold.';
+  return;
+ }
+ const activity=[[paper.round,buy?'Buy':'Sell',side.toUpperCase(),qty,fmt(change/100)],...paper.activity].slice(0,100);
+ putPaper({...paper,cash:paper.cash+change,[side]:paper[side]+(buy?qty:-qty),activity},'Practice order filled.');
+};
+byId('paperAdvance').onclick=()=>{
+ if(paper.phase===3){putPaper({...paper,round:paper.round+1,phase:0},'New practice round opened.');return}
+ if(paper.phase<2){putPaper({...paper,phase:paper.phase+1},'Practice quotes updated.');return}
+ const winner=paper.round%2===1?'no':'yes', payout=paper[winner]*100;
+ const activity=[[paper.round,'Settlement',winner.toUpperCase(),paper[winner],fmt(payout/100)],...paper.activity].slice(0,100);
+ putPaper({...paper,cash:paper.cash+payout,phase:3,yes:0,no:0,activity},'Practice payout '+fmt(payout/100)+'.');
+};
+renderPaper();
+window.addEventListener("resize",paintBanner);
+paintBanner();
+render();
+</script></body></html>
