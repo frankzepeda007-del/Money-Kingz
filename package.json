@@ -1,1 +1,14 @@
-{"name":"money-kingz","private":true,"version":"1.0.0","engines":{"node":"22.x"},"scripts":{"start":"node Money-Kingz-Receiver.mjs"}}
+{
+  "name": "money-kingz",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node Money-Kingz-Receiver.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

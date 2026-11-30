@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs';
-import { createHash, timingSafeEqual, sign, constants } from 'node:crypto';
+import { createPrivateKey, createHash, timingSafeEqual, sign, constants } from 'node:crypto';
 
 const port = Number(process.env.PORT || process.env.MONEY_KINGZ_PORT || 8765);
 const host = process.env.PORT ? '0.0.0.0' : '127.0.0.1';
@@ -89,21 +89,33 @@ function applyBook(book,event){
  const best=side=>side.size?Math.max(...side.keys()):null,y=best(book.yes),n=best(book.no);
  return {yes:{bid:y===null?null:y/10000,ask:n===null?null:(10000-n)/10000},no:{bid:n===null?null:n/10000,ask:y===null?null:(10000-y)/10000}};
 }
+function normalizeKalshiPem(raw){
+ let pem=raw.trim();
+ if(pem.length>=2&&['"',"'"].includes(pem[0])&&pem.at(-1)===pem[0])pem=pem.slice(1,-1);
+ return pem.replaceAll('\\r\\n','\n').replaceAll('\\n','\n').trim();
+}
+const KalshiSocket=await import('ws').then(m=>m.default).catch(()=>null);
 let tickerStatus='waiting for active market';
 function maintainTicker(){
  const ticker=marketStats?.ticker,end=marketStats?.end;if(!ticker||end<=Date.now()||!process.env.KALSHI_API_KEY_ID||!process.env.KALSHI_PRIVATE_KEY)return;
  if(tickerSocket&&subscribedTicker===ticker||Date.now()<nextSocketTry)return;
  if(tickerSocket){tickerSocket.close();tickerSocket=null;}streamQuote=null;
  nextSocketTry=Date.now()+10000;tickerStatus='connecting to Kalshi';
- try{const time=String(Date.now()),signature=sign('sha256',Buffer.from(time+'GET/trade-api/ws/v2'),{key:process.env.KALSHI_PRIVATE_KEY.replaceAll('\\n','\n'),padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64');
- const ws=new WebSocket('wss://external-api-ws.kalshi.com/trade-api/ws/v2',{headers:{'KALSHI-ACCESS-KEY':process.env.KALSHI_API_KEY_ID,'KALSHI-ACCESS-TIMESTAMP':time,'KALSHI-ACCESS-SIGNATURE':signature}});tickerSocket=ws;subscribedTicker=ticker;
+ if(!KalshiSocket){tickerStatus='WebSocket package missing; deploy package.json and rebuild';return;}
+ let stage='private RSA key could not be read';
+ try{const key=createPrivateKey(normalizeKalshiPem(process.env.KALSHI_PRIVATE_KEY));
+ if(key.asymmetricKeyType!=='rsa'){tickerStatus='signing key must be RSA';return;}
+ stage='RSA signing failed';const time=String(Date.now());
+ const signature=sign('sha256',Buffer.from(time+'GET/trade-api/ws/v2'),{key,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64');
+ stage='WebSocket startup failed';const ws=new KalshiSocket('wss://external-api-ws.kalshi.com/trade-api/ws/v2',{handshakeTimeout:10000,headers:{'KALSHI-ACCESS-KEY':process.env.KALSHI_API_KEY_ID.trim(),'KALSHI-ACCESS-TIMESTAMP':time,'KALSHI-ACCESS-SIGNATURE':signature}});
+ ws.on('unexpected-response',(_request,response)=>{if(ws===tickerSocket)tickerStatus='Kalshi handshake HTTP '+response.statusCode;response.destroy();ws.terminate();});tickerSocket=ws;subscribedTicker=ticker;
  ws.onopen=()=>{tickerStatus='connected, awaiting ticker';return ws.send(JSON.stringify({id:1,cmd:'subscribe',params:{channels:['ticker'],market_tickers:[ticker]}}));};
  ws.onmessage=e=>{if(ws!==tickerSocket)return;try{const data=JSON.parse(e.data);if(data.type==='error'){tickerStatus='subscription rejected';ws.close();return;}if(data.type!=='ticker'||data.msg?.market_ticker!==ticker||Date.now()>=end)return;
  const msg=data.msg,num=k=>{const raw=msg[k],v=Number(raw);return raw!=null&&raw!==''&&Number.isFinite(v)&&v>=0&&v<=1?v:null;};
  const bid=num('yes_bid_dollars'),ask=num('yes_ask_dollars'),last=num('price_dollars'),at=data.sending_ts_ms??Date.now();if(Date.now()-at>15000)return;
  const q={ticker,end,at,last,quotes:{yes:{bid,ask},no:{bid:ask===null?null:1-ask,ask:bid===null?null:1-bid}}};tickerStatus='connected';streamQuote=q;const packet='data: '+JSON.stringify(q)+'\n\n';for(const client of quoteClients){if(!client.write(packet))client.end();}}catch{if(ws===tickerSocket)streamQuote=null;ws.close();}};
- ws.onclose=()=>{if(tickerSocket===ws){tickerSocket=null;streamQuote=null;if(tickerStatus==='connected'||tickerStatus==='connected, awaiting ticker')tickerStatus='disconnected, retrying';}};ws.onerror=()=>{if(ws===tickerSocket)tickerStatus='connection failed, retrying';ws.close();};
- }catch{tickerStatus='connection setup failed, check signing key and runtime';console.error('Kalshi ticker could not connect; using polled quotes');}}
+ ws.onclose=()=>{if(tickerSocket===ws){tickerSocket=null;streamQuote=null;if(tickerStatus==='connected'||tickerStatus==='connected, awaiting ticker')tickerStatus='disconnected, retrying';}};ws.onerror=()=>{if(ws===tickerSocket&&!tickerStatus.startsWith('Kalshi handshake HTTP'))tickerStatus='network connection failed, retrying';ws.close();};
+ }catch{tickerStatus=stage;console.error('Kalshi ticker:',stage);}}
 setInterval(maintainTicker,1000).unref();
 const marketApi='https://external-api.kalshi.com/trade-api/v2/markets';
 let depth=null,whale=null,settledWindows=null,cross=null,crossSample=null,depthBusy=false;
