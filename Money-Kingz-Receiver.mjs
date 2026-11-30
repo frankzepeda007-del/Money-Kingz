@@ -96,6 +96,13 @@ function normalizeKalshiPem(raw){
 }
 const KalshiSocket=await import('ws').then(m=>m.default).catch(()=>null);
 let tickerStatus='waiting for active market';
+function kalshiKeyId(raw){
+ const text=raw.trim().replace(/^["']|["']$/g,'').trim();
+ const compact=text.replace(/[\s\u200B-\u200D\uFEFF]/g,'');
+ if(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(compact))return compact;
+ if(!text||/PRIVATE KEY|[^\x21-\x7e]/.test(text))throw new Error('Invalid key ID format');
+ return text;
+}
 function maintainTicker(){
  const ticker=marketStats?.ticker,end=marketStats?.end;if(!ticker||end<=Date.now()||!process.env.KALSHI_API_KEY_ID||!process.env.KALSHI_PRIVATE_KEY)return;
  if(tickerSocket&&subscribedTicker===ticker||Date.now()<nextSocketTry)return;
@@ -107,15 +114,16 @@ function maintainTicker(){
  if(key.asymmetricKeyType!=='rsa'){tickerStatus='signing key must be RSA';return;}
  stage='RSA signing failed';const time=String(Date.now());
  const signature=sign('sha256',Buffer.from(time+'GET/trade-api/ws/v2'),{key,padding:constants.RSA_PKCS1_PSS_PADDING,saltLength:32}).toString('base64');
- stage='WebSocket startup failed';const ws=new KalshiSocket('wss://external-api-ws.kalshi.com/trade-api/ws/v2',{handshakeTimeout:10000,headers:{'KALSHI-ACCESS-KEY':process.env.KALSHI_API_KEY_ID.trim(),'KALSHI-ACCESS-TIMESTAMP':time,'KALSHI-ACCESS-SIGNATURE':signature}});
- ws.on('unexpected-response',(_request,response)=>{if(ws===tickerSocket)tickerStatus='Kalshi handshake HTTP '+response.statusCode;response.destroy();ws.terminate();});tickerSocket=ws;subscribedTicker=ticker;
+ stage='invalid KALSHI_API_KEY_ID format in Render';const id=kalshiKeyId(process.env.KALSHI_API_KEY_ID);
+ stage='WebSocket constructor failed';const ws=new KalshiSocket('wss://external-api-ws.kalshi.com/trade-api/ws/v2',{handshakeTimeout:10000,headers:{'KALSHI-ACCESS-KEY':id,'KALSHI-ACCESS-TIMESTAMP':time,'KALSHI-ACCESS-SIGNATURE':signature}});
+ stage='WebSocket listener setup failed';ws.on('unexpected-response',(_request,response)=>{if(ws===tickerSocket)tickerStatus='Kalshi handshake HTTP '+response.statusCode;response.destroy();ws.terminate();});tickerSocket=ws;subscribedTicker=ticker;
  ws.onopen=()=>{tickerStatus='connected, awaiting ticker';return ws.send(JSON.stringify({id:1,cmd:'subscribe',params:{channels:['ticker'],market_tickers:[ticker]}}));};
  ws.onmessage=e=>{if(ws!==tickerSocket)return;try{const data=JSON.parse(e.data);if(data.type==='error'){tickerStatus='subscription rejected';ws.close();return;}if(data.type!=='ticker'||data.msg?.market_ticker!==ticker||Date.now()>=end)return;
  const msg=data.msg,num=k=>{const raw=msg[k],v=Number(raw);return raw!=null&&raw!==''&&Number.isFinite(v)&&v>=0&&v<=1?v:null;};
  const bid=num('yes_bid_dollars'),ask=num('yes_ask_dollars'),last=num('price_dollars'),at=data.sending_ts_ms??Date.now();if(Date.now()-at>15000)return;
  const q={ticker,end,at,last,quotes:{yes:{bid,ask},no:{bid:ask===null?null:1-ask,ask:bid===null?null:1-bid}}};tickerStatus='connected';streamQuote=q;const packet='data: '+JSON.stringify(q)+'\n\n';for(const client of quoteClients){if(!client.write(packet))client.end();}}catch{if(ws===tickerSocket)streamQuote=null;ws.close();}};
  ws.onclose=()=>{if(tickerSocket===ws){tickerSocket=null;streamQuote=null;if(tickerStatus==='connected'||tickerStatus==='connected, awaiting ticker')tickerStatus='disconnected, retrying';}};ws.onerror=()=>{if(ws===tickerSocket&&!tickerStatus.startsWith('Kalshi handshake HTTP'))tickerStatus='network connection failed, retrying';ws.close();};
- }catch{tickerStatus=stage;console.error('Kalshi ticker:',stage);}}
+ }catch(error){const code=['ERR_INVALID_CHAR','ERR_INVALID_URL','ERR_INVALID_ARG_TYPE','ETIMEDOUT','ECONNRESET'].includes(error?.code)?error.code:error instanceof TypeError?'TypeError':'';tickerStatus=stage+(code?' ('+code+')':'');console.error('Kalshi ticker:',tickerStatus);}}
 setInterval(maintainTicker,1000).unref();
 const marketApi='https://external-api.kalshi.com/trade-api/v2/markets';
 let depth=null,whale=null,settledWindows=null,cross=null,crossSample=null,depthBusy=false;
