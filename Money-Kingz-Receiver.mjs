@@ -446,9 +446,17 @@ function readFlow(key,state,value,now){
  const expected=Buffer.from(flowMac(key,state,expires,verifier)),actual=Buffer.from(mac);
  return actual.length===expected.length&&timingSafeEqual(actual,expected)?{verifier}:null;
 }
-async function whopJson(url,options){
- const r=await fetch(url,{...options,signal:AbortSignal.timeout(6000)});
- if(!r.ok)throw Error('Whop request failed');return r.json();
+class WhopFailure extends Error {}
+async function whopJson(stage,url,options){
+ let r;
+ try{r=await fetch(url,{...options,signal:AbortSignal.timeout(10000)});}
+ catch(e){throw new WhopFailure(stage+' · '+(e.name==='TimeoutError'?'timeout':'network error'));}
+ if(!r.ok){
+ const info=await r.json().catch(()=>null),code=info?.error;
+ const safe=['invalid_client','invalid_grant','invalid_request','invalid_scope','insufficient_scope','access_denied'].includes(code)?' · '+code:'';
+ throw new WhopFailure(stage+' · HTTP '+r.status+safe);
+ }
+ try{return await r.json();}catch{throw new WhopFailure(stage+' · invalid response');}
 }
 function whopLoginError(args){
  const messages=new Map([
@@ -463,7 +471,7 @@ function whopLoginError(args){
  const code=args.get('error');return messages.has(code)?'Whop sign-in error: '+code+'. '+messages.get(code):'Whop returned an unrecognized authorization error. Check the error field in the callback address.';
 }
 async function whopGate(req,res,path){
- const app=process.env.WHOP_CLIENT_ID,product=process.env.WHOP_PRODUCT_ID,apiKey=process.env.WHOP_API_KEY;
+ const app=process.env.WHOP_CLIENT_ID?.trim(),product=process.env.WHOP_PRODUCT_ID?.trim(),apiKey=process.env.WHOP_API_KEY?.trim();
  res.setHeader('Cache-Control','private, no-store');
  const stop=(status,text)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(text);return false;};
  const login='<a href="/auth/whop/login">Sign in with Whop</a>';
@@ -483,20 +491,22 @@ async function whopGate(req,res,path){
  if(!args.get('code')||!(/^[A-Za-z0-9_-]{43}$/).test(state||''))return stop(401,'This callback has no complete Whop sign-in. Start at Money Kingz. '+login);
  const name='__Host-mkflow-'+state,flow=readFlow(apiKey,state,cookie(name),Date.now());
  if(!flow)return stop(401,'The sign-in cookie expired or is unavailable in this browser. Start a new sign-in here. '+login);
- const tokens=await whopJson('https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:app,redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier})});
- const user=await whopJson('https://api.whop.com/oauth/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
+ const tokens=await whopJson('Token exchange','https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:app,redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier})});
+ if(typeof tokens?.access_token!=='string'||!tokens.access_token)throw new WhopFailure('Token exchange · missing access token');
+ const user=await whopJson('Profile lookup','https://api.whop.com/oauth/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
  if(!/^user_[a-zA-Z0-9]+$/.test(user.sub))return stop(401,'Sign-in unsuccessful. '+login);
  const sid=randomId();whopSessions.set(sid,{user:user.sub,expires:Date.now()+8*3600000,checked:0});
  return redirect('/',[set('__Host-mksession',sid,28800),set(name,'',0)]);}
  const sid=cookie('__Host-mksession'),session=whopSessions.get(sid);
  if(!session||session.expires<=Date.now())return stop(401,'<h1>Money Kingz members</h1>'+login);
  if(Date.now()-session.checked>=60000){
- const result=await whopJson('https://api.whop.com/api/v1/users/'+encodeURIComponent(session.user)+'/access/'+encodeURIComponent(product),{headers:{Authorization:'Bearer '+apiKey}});
+ const result=await whopJson('Product access','https://api.whop.com/api/v1/users/'+encodeURIComponent(session.user)+'/access/'+encodeURIComponent(product),{headers:{Authorization:'Bearer '+apiKey}});
+ if(typeof result?.has_access!=='boolean')throw new WhopFailure('Product access · unexpected response');
  session.allowed=result.has_access===true;session.checked=Date.now();}
  if(!session.allowed)return stop(403,'This account needs the Money Kingz bot membership. '+login);
  if(path==='/api/quote-stream'){const timeout=setTimeout(()=>res.end(),Math.max(1,Math.min(session.expires,session.checked+60000)-Date.now()));res.once('close',()=>clearTimeout(timeout));}
  return true;
- }catch{return stop(503,'Membership verification is temporarily unavailable. '+login);}
+ }catch(e){const reason=e instanceof WhopFailure?e.message:'Internal membership check error';console.error('Money Kingz membership:',reason);return stop(503,'Membership verification: '+reason+'. '+login);}
 }
 createServer(async (request, response) => {
   const { pathname } = new URL(request.url, 'http://localhost');
