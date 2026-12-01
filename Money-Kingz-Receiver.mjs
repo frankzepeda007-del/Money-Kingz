@@ -450,6 +450,18 @@ async function whopJson(url,options){
  const r=await fetch(url,{...options,signal:AbortSignal.timeout(6000)});
  if(!r.ok)throw Error('Whop request failed');return r.json();
 }
+function whopLoginError(args){
+ const messages=new Map([
+ ['access_denied','Authorization was denied. Start again and approve the request if Whop offers that option.'],
+ ['invalid_scope','Check that the Whop app allows the openid scope.'],
+ ['invalid_client','Verify WHOP_CLIENT_ID against the app ID in the Whop dashboard.'],
+ ['unauthorized_client','Check whether Whop has enabled OAuth sign-in for this app and account.'],
+ ['invalid_request','Check the app ID and the exact registered callback address.'],
+ ['server_error','Whop reported a server error. Try again shortly.'],
+ ['temporarily_unavailable','Whop is temporarily unavailable. Try again shortly.']
+ ]);
+ const code=args.get('error');return messages.has(code)?'Whop sign-in error: '+code+'. '+messages.get(code):'Whop returned an unrecognized authorization error. Check the error field in the callback address.';
+}
 async function whopGate(req,res,path){
  const app=process.env.WHOP_CLIENT_ID,product=process.env.WHOP_PRODUCT_ID,apiKey=process.env.WHOP_API_KEY;
  res.setHeader('Cache-Control','private, no-store');
@@ -463,11 +475,11 @@ async function whopGate(req,res,path){
  if(path==='/auth/whop/login'){
  const state=randomId(),verifier=randomId(),expires=Date.now()+flowSeconds*1000;
  const value=[expires,verifier,flowMac(apiKey,state,expires,verifier)].join('.');
- const params=new URLSearchParams({client_id:app,redirect_uri:callbackUrl,response_type:'code',scope:'openid',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
+ const params=new URLSearchParams({client_id:app,redirect_uri:callbackUrl,response_type:'code',scope:'openid',state,nonce:randomId(),code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
  return redirect('https://api.whop.com/oauth/authorize?'+params,set('__Host-mkflow-'+state,value,flowSeconds));}
  if(path==='/auth/whop/callback'){
  const args=new URL(req.url,callbackUrl).searchParams,state=args.get('state');
- if(args.has('error'))return stop(401,'Whop did not approve this sign-in. '+login);
+ if(args.has('error'))return stop(401,whopLoginError(args)+' '+login);
  if(!args.get('code')||!(/^[A-Za-z0-9_-]{43}$/).test(state||''))return stop(401,'This callback has no complete Whop sign-in. Start at Money Kingz. '+login);
  const name='__Host-mkflow-'+state,flow=readFlow(apiKey,state,cookie(name),Date.now());
  if(!flow)return stop(401,'The sign-in cookie expired or is unavailable in this browser. Start a new sign-in here. '+login);
