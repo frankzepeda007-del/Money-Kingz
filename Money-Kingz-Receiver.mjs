@@ -470,6 +470,12 @@ function whopLoginError(args){
  ]);
  const code=args.get('error');return messages.has(code)?'Whop sign-in error: '+code+'. '+messages.get(code):'Whop returned an unrecognized authorization error. Check the error field in the callback address.';
 }
+function whopTokenRequest(app,secret,code,verifier){
+ const encode=value=>new URLSearchParams({v:value}).toString().slice(2);
+ const basic=Buffer.from(encode(app)+':'+encode(secret)).toString('base64');
+ return {method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded',Authorization:'Basic '+basic},
+ body:new URLSearchParams({grant_type:'authorization_code',redirect_uri:callbackUrl,code,code_verifier:verifier})};
+}
 async function whopGate(req,res,path){
  const app=process.env.WHOP_CLIENT_ID?.trim(),product=process.env.WHOP_PRODUCT_ID?.trim(),apiKey=process.env.WHOP_API_KEY?.trim();
  res.setHeader('Cache-Control','private, no-store');
@@ -492,7 +498,9 @@ async function whopGate(req,res,path){
  const name='__Host-mkflow-'+state,flow=readFlow(apiKey,state,cookie(name),Date.now());
  if(!flow)return stop(401,'The sign-in cookie expired or is unavailable in this browser. Start a new sign-in here. '+login);
  const secret=process.env.WHOP_CLIENT_SECRET?.trim();
- const tokens=await whopJson('Token exchange','https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(({client_id:app,...(secret?{client_secret:secret}:{}),redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier}))});
+ if(!secret)throw new WhopFailure('Token exchange · WHOP_CLIENT_SECRET missing on this deployment');
+ if(secret===apiKey||secret===app)throw new WhopFailure('Token exchange · OAuth client secret duplicates another Render value');
+ const tokens=await whopJson('Token exchange (Basic)', 'https://api.whop.com/oauth/token',whopTokenRequest(app,secret,args.get('code'),flow.verifier));
  if(typeof tokens?.access_token!=='string'||!tokens.access_token)throw new WhopFailure('Token exchange · missing access token');
  const user=await whopJson('Profile lookup','https://api.whop.com/oauth/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
  if(!/^user_[a-zA-Z0-9]+$/.test(user.sub))return stop(401,'Sign-in unsuccessful. '+login);
