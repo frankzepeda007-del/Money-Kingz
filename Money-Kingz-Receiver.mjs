@@ -446,6 +446,14 @@ function readFlow(key,state,value,now){
  const expected=Buffer.from(flowMac(key,state,expires,verifier)),actual=Buffer.from(mac);
  return actual.length===expected.length&&timingSafeEqual(actual,expected)?{verifier}:null;
 }
+function whopExchangeDetail(description){
+ const d=typeof description==='string'?description.toLowerCase():'';
+ if(/permission|oauth:token_exchange/.test(d))return 'permission mentioned';
+ if(/secret/.test(d)&&/missing|required|not provided/.test(d))return 'secret reported missing';
+ if(/secret/.test(d)&&/invalid|incorrect|mismatch|does not match/.test(d))return 'secret rejected';
+ if(/unknown client|client not found|invalid client id|application not found/.test(d))return 'app ID rejected';
+ return 'no specific cause identified';
+}
 class WhopFailure extends Error {}
 async function whopJson(stage,url,options){
  let r;
@@ -454,6 +462,12 @@ async function whopJson(stage,url,options){
  if(!r.ok){
  const info=await r.json().catch(()=>null),code=info?.error;
  const safe=['invalid_client','invalid_grant','invalid_request','invalid_scope','insufficient_scope','access_denied'].includes(code)?' · '+code:'';
+ if(code==='invalid_client'&&stage.startsWith('Token exchange')){
+ const reason=whopExchangeDetail(info?.error_description);
+ const trace=r.headers.get('x-request-id');
+ const ref=trace&&/^[A-Za-z0-9_-]{1,100}$/.test(trace)?' · Whop request ID '+trace:'';
+ throw new WhopFailure(stage+' · HTTP '+r.status+safe+' · '+reason+ref+' · '+new Date().toISOString());
+ }
  throw new WhopFailure(stage+' · HTTP '+r.status+safe);
  }
  try{return await r.json();}catch{throw new WhopFailure(stage+' · invalid response');}
@@ -497,6 +511,7 @@ async function whopGate(req,res,path){
  if(!flow)return stop(401,'The sign-in cookie expired or is unavailable in this browser. Start a new sign-in here. '+login);
  const secret=process.env.WHOP_CLIENT_SECRET?.trim();
  if(!secret)throw new WhopFailure('Token exchange · WHOP_CLIENT_SECRET missing on this deployment');
+ if(/[\s"'\u200B-\u200D\uFEFF]/u.test(secret))throw new WhopFailure('Token exchange · secret contains internal whitespace, quotes or invisible characters');
  if(secret===apiKey||secret===app)throw new WhopFailure('Token exchange · OAuth client secret duplicates another Render value');
  const tokens=await whopJson('Token exchange (Whop JSON)', 'https://api.whop.com/oauth/token',whopTokenRequest(app,secret,args.get('code'),flow.verifier));
  if(typeof tokens?.access_token!=='string'||!tokens.access_token)throw new WhopFailure('Token exchange · missing access token');
