@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs';
-import { createPrivateKey, createHash, timingSafeEqual, sign, constants } from 'node:crypto';
+import { randomBytes, createPrivateKey, createHash, timingSafeEqual, sign, constants } from 'node:crypto';
 
 const port = Number(process.env.PORT || process.env.MONEY_KINGZ_PORT || 8765);
 const host = process.env.PORT ? '0.0.0.0' : '127.0.0.1';
@@ -428,13 +428,56 @@ async function explain(call, context) {
   if (trend?.changedAt === call.changedAt) saveTrend({...trend,analysis});
 }
 const guide="<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>BTC chart guide | Money Kingz</title><style>body{background:#11101a;color:#f7f3ff;font:18px/1.65 system-ui;max-width:760px;margin:auto;padding:32px 20px}a,h2{color:#cda7ff}dt{font-weight:bold}dd{margin:0 0 1em}</style><a href=\"/\">← Signal Desk</a><h1>Read your first BTC round</h1><p>Start with the target and closing time in the Kalshi box. Trace where BTC trades relative to that target. A rising price can still finish below it.</p><h2>Read a candle</h2><p>The body connects the opening and closing trades. The wicks reach the highest and lowest trades. Green closes above open, red below. A live wick can grow and the body can change color until the interval ends. A 30-second candle shows the path inside a 15-minute candle.</p><h2>Follow the structure</h2><p>Mark the last two peaks and troughs. Higher highs and higher lows suggest an uptrend. Lower highs and lower lows suggest a downtrend. Repeated turns between two prices suggest a range. Support is a zone where declines have stalled. Resistance is where rallies have stalled.</p><h2>Common formations</h2><dl><dt>W and M</dt><dd>A W tests a floor twice. A close above the middle peak strengthens the bullish reading. An M tests a ceiling twice. Watch for a close below the middle trough. A break through the repeated extreme works against the setup.</dd><dt>Head and shoulders</dt><dd>Three peaks with the middle highest suggest buying momentum may be fading. Watch the line between the two troughs. The inverted version reverses those features.</dd><dt>Triangles, wedges and flags</dt><dd>Converging highs and lows mark compression. A flag is a short consolidation after a sharp move. Watch which boundary actually breaks, then whether a retest holds.</dd><dt>Hammer, shooting star and doji</dt><dd>A long lower wick near support shows rejection of lower prices. A long upper wick near resistance shows rejection above. A tiny body shows little net movement. Check the next close for follow-through.</dd><dt>Engulfing candles and tweezers</dt><dd>An opposite-color body that covers the prior body signals a momentum shift. Adjacent opposite-color candles with similar extremes can form a tweezer top or bottom. A later break of that extreme weakens the reversal idea.</dd></dl><h2>Read the indicators together</h2><p>EMA smooths recent closes. RSI measures momentum. Volume counts traded size. Buy pressure tracks aggressive buying over the displayed window. Strong buying near resistance with little price progress can mean sellers are absorbing it. Several indicators derived from the same prices can agree and still miss.</p><h2>Practice one round</h2><p>Suppose the target is $60,000 and the opening call locks with BTC at $59,950. BTC finishes at $59,980. An UP call got the spot direction right. If Kalshi settles NO, the same call missed the contract. Check both columns in history. Input agreement measures votes, not a probability of winning.</p><h2>Desk glossary</h2><p><b>Long / short</b> means bullish / bearish exposure. <b>Breakout</b> means price crossed a boundary. <b>Fakeout</b> means it soon returned. <b>Bid / ask</b> are buying and selling quotes. Their difference is the <b>spread</b>. <b>Liquidity</b> describes how readily trades can fill. <b>Slippage</b> is the difference between expected and executed price. <b>Open interest</b> counts outstanding contracts. <b>Settlement</b> is the exchange determination that resolves a contract.</p><h2>Reading a Money Kingz call</h2><p>A Lean requires three of seven votes on one side and fewer on the other. Strong requires at least four. A tie leaves the desk waiting for a new direction. These labels count agreement. They do not measure your probability of profit.</p><p>The overall trend compares 5-minute and 15-minute candles. Target hold tracks sustained time above or below the strike. Pressure measures aggressive buying or selling. The 30-second pulse follows short-term direction. A swing flags a local reversal. The Tactical Engine summarizes six component votes. One-minute momentum compares recent trades.</p><p>UP discusses the above-target outcome and DOWN the opposite outcome. Check the contract rules, current quote, and time remaining before interpreting an entry. A weakening UP call can prompt review of an existing UP position, and the same applies to DOWN. A reversal warning or price within $20 of target is reason to consider waiting. Cashing out depends on an available bid. Market discussion only. Not financial advice.</p><h2>Your first round</h2><p>Start with the gold target line. UP is the above-target side and DOWN is the opposite outcome. Wait for an official call. Lean and Strong describe how many indicators agree. If practicing an early exit, compare the available bid with your entry cost including fees. A 10–25% net gain is a target, never a promised fill. Reversals can happen before settlement.</p></html>";
+const whopEnabled=process.env.WHOP_REQUIRED==='true';
+const whopFlows=new Map(),whopSessions=new Map();
+const callbackUrl='https://money-kingz.onrender.com/auth/whop/callback';
+const randomId=()=>randomBytes(32).toString('base64url');
+setInterval(()=>{for(const map of [whopFlows,whopSessions])for(const [id,item] of map)if(item.expires<=Date.now())map.delete(id);},60000).unref();
+async function whopJson(url,options){
+ const r=await fetch(url,{...options,signal:AbortSignal.timeout(6000)});
+ if(!r.ok)throw Error('Whop request failed');return r.json();
+}
+async function whopGate(req,res,path){
+ const app=process.env.WHOP_CLIENT_ID,product=process.env.WHOP_PRODUCT_ID,apiKey=process.env.WHOP_API_KEY;
+ res.setHeader('Cache-Control','private, no-store');
+ const stop=(status,text)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'});res.end(text);return false;};
+ const login='<a href="/auth/whop/login">Sign in with Whop</a>';
+ if(!app||!product?.startsWith('prod_')||!apiKey)return stop(503,'Money Kingz membership setup is incomplete.');
+ const cookie=(name)=>(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1);
+ const set=(name,value,age)=>name+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
+ const redirect=(where,cookies)=>{res.writeHead(302,{Location:where,'Set-Cookie':cookies});res.end();return false;};
+ try{
+ if(path==='/auth/whop/login'){
+ const state=randomId(),verifier=randomId();whopFlows.set(state,{verifier,expires:Date.now()+300000});
+ const params=new URLSearchParams({client_id:app,redirect_uri:callbackUrl,response_type:'code',scope:'openid',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
+ return redirect('https://api.whop.com/oauth/authorize?'+params,set('__Host-mkflow',state,300));}
+ if(path==='/auth/whop/callback'){
+ const args=new URL(req.url,callbackUrl).searchParams,state=args.get('state'),flow=whopFlows.get(state);
+ if(!flow||state!==cookie('__Host-mkflow')||flow.expires<=Date.now()||!args.get('code'))return stop(401,'Sign-in expired. '+login);
+ whopFlows.delete(state);
+ const tokens=await whopJson('https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:app,redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier})});
+ const user=await whopJson('https://api.whop.com/oauth/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
+ if(!/^user_[a-zA-Z0-9]+$/.test(user.sub))return stop(401,'Sign-in unsuccessful. '+login);
+ const sid=randomId();whopSessions.set(sid,{user:user.sub,expires:Date.now()+8*3600000,checked:0});
+ return redirect('/',[set('__Host-mksession',sid,28800),set('__Host-mkflow','',0)]);}
+ const sid=cookie('__Host-mksession'),session=whopSessions.get(sid);
+ if(!session||session.expires<=Date.now())return stop(401,'<h1>Money Kingz members</h1>'+login);
+ if(Date.now()-session.checked>=60000){
+ const result=await whopJson('https://api.whop.com/api/v1/users/'+encodeURIComponent(session.user)+'/access/'+encodeURIComponent(product),{headers:{Authorization:'Bearer '+apiKey}});
+ session.allowed=result.has_access===true;session.checked=Date.now();}
+ if(!session.allowed)return stop(403,'This account needs the Money Kingz bot membership. '+login);
+ if(path==='/api/quote-stream'){const timeout=setTimeout(()=>res.end(),Math.max(1,Math.min(session.expires,session.checked+60000)-Date.now()));res.once('close',()=>clearTimeout(timeout));}
+ return true;
+ }catch{return stop(503,'Membership verification is temporarily unavailable. '+login);}
+}
 createServer(async (request, response) => {
   const { pathname } = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && pathname === '/healthz') {
     reply(response, 200, {ready:true});
     return;
   }
-  if (request.method === 'GET' && (process.env.MONEY_KINGZ_PUBLIC !== 'true' || pathname === '/smart-algo.pine') && ['/', '/learn', '/api/alerts', '/api/chart', '/api/30s', '/api/quote-stream', '/api/trend', '/smart-algo.pine'].includes(pathname)) {
+  if(whopEnabled && !(request.method==='POST' && pathname==='/api/tradingview') && !(await whopGate(request,response,pathname)))return;
+  if (request.method === 'GET' && ((!whopEnabled && process.env.MONEY_KINGZ_PUBLIC !== 'true') || pathname === '/smart-algo.pine') && ['/', '/learn', '/api/alerts', '/api/chart', '/api/30s', '/api/quote-stream', '/api/trend', '/smart-algo.pine'].includes(pathname)) {
     const expected = Buffer.from('Basic ' + Buffer.from('tester:' + testerPassword).toString('base64'));
     const supplied = Buffer.from(request.headers.authorization || '');
     if (testerPassword.length < 12 || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
