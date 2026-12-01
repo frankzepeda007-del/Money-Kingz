@@ -491,7 +491,8 @@ async function whopGate(req,res,path){
  if(!args.get('code')||!(/^[A-Za-z0-9_-]{43}$/).test(state||''))return stop(401,'This callback has no complete Whop sign-in. Start at Money Kingz. '+login);
  const name='__Host-mkflow-'+state,flow=readFlow(apiKey,state,cookie(name),Date.now());
  if(!flow)return stop(401,'The sign-in cookie expired or is unavailable in this browser. Start a new sign-in here. '+login);
- const tokens=await whopJson('Token exchange','https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_id:app,redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier})});
+ const secret=process.env.WHOP_CLIENT_SECRET?.trim();
+ const tokens=await whopJson('Token exchange','https://api.whop.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(({client_id:app,...(secret?{client_secret:secret}:{}),redirect_uri:callbackUrl,grant_type:'authorization_code',code:args.get('code'),code_verifier:flow.verifier}))});
  if(typeof tokens?.access_token!=='string'||!tokens.access_token)throw new WhopFailure('Token exchange · missing access token');
  const user=await whopJson('Profile lookup','https://api.whop.com/oauth/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}});
  if(!/^user_[a-zA-Z0-9]+$/.test(user.sub))return stop(401,'Sign-in unsuccessful. '+login);
